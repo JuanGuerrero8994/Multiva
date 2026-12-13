@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.devjg.multiva.feature.receipt.ReceiptScreen
 import com.devjg.multiva.feature.transfer.TransferApi
 import com.devjg.multiva.feature.transfer.TransferScreen
 import com.devjg.multiva.feature.wallet.WalletApi
@@ -15,6 +16,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.Uuid
 
 private const val BASE_URL = "http://localhost:8080"
+
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 @Composable
 fun App() {
@@ -23,6 +25,7 @@ fun App() {
     var balances by remember { mutableStateOf(emptyList<Money>()) }
     var transferring by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<TransferRequest?>(null) }
+    var lastReceipt by remember { mutableStateOf<Receipt?>(null) }
     var failed by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
@@ -41,9 +44,7 @@ fun App() {
         val request = pending ?: return@LaunchedEffect
         if (failed) return@LaunchedEffect
         try {
-            val receipt = transferApi.transfer(request)
-            notice = "Enviado ${request.amount.format()} a ${request.toAccountId}\n" +
-                    "Comprobante: ${receipt.id}"
+            lastReceipt = transferApi.transfer(request)
             reload++
             pending = null
         } catch (e: CancellationException) {
@@ -57,7 +58,10 @@ fun App() {
     }
 
     MaterialTheme {
-        if (transferring) {
+        val receipt = lastReceipt
+        if (receipt != null) {
+            ReceiptScreen(receipt, onDone = { lastReceipt = null })
+        } else if (transferring) {
             TransferScreen(
                 onConfirm = { account, money ->
                     notice = ""
