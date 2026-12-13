@@ -26,6 +26,7 @@ fun Application.module() {
     routing {
         get("/") { call.respondText(sayHello("Ktor")) }
         get("/wallets") { call.respond(service.balances()) }
+        get("/transfers") { call.respond(service.history()) }
         post("/transfers") {
             when (val result = service.transfer(call.receive<TransferRequest>())) {
                 is TransferResult.Success -> call.respond(result.receipt)

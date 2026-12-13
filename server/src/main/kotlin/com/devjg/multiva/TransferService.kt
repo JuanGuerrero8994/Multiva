@@ -23,6 +23,8 @@ class TransferService {
     fun balances(): List<Money> = balances.map { Money(it.value, it.key) }
 
     @Synchronized
+    fun history(): List<Receipt> = receipts.values.sortedByDescending { it.createdAtEpochMs }
+    @Synchronized
     fun transfer(request: TransferRequest): TransferResult {
         receipts[request.idempotencyKey]?.let {
             return if (it.request == request) TransferResult.Success(it)
