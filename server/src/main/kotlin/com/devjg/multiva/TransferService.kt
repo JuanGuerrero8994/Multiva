@@ -11,14 +11,19 @@ sealed interface TransferResult {
 
 class TransferService {
     private val balances = mutableMapOf(
-        Currency.ARS to 15_000_000L,
-        Currency.USD to 25_050L
+        Currency.ARS to 100_000_000L, // 1.000.000,00
+        Currency.USD to 500_000L,     // 5.000,00
+        Currency.EUR to 100_000L,     // 1.000,00
+        Currency.BRL to 100_000L      // 1.000,00
     )
+
     private val receipts = mutableMapOf<String, Receipt>()
 
     @Synchronized
     fun balances(): List<Money> = balances.map { Money(it.value, it.key) }
 
+    @Synchronized
+    fun history(): List<Receipt> = receipts.values.sortedByDescending { it.createdAtEpochMs }
     @Synchronized
     fun transfer(request: TransferRequest): TransferResult {
         receipts[request.idempotencyKey]?.let {

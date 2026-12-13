@@ -49,6 +49,7 @@ kotlin {
             api(project(":core"))
             implementation(project(":app:feature:wallet"))
             implementation(project(":app:feature:transfer"))
+            implementation(project(":app:feature:receipt"))
             implementation(libs.ktor.clientCore)
 
             implementation(libs.compose.runtime)

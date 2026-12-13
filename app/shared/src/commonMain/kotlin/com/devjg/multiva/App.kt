@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.devjg.multiva.feature.receipt.ReceiptScreen
 import com.devjg.multiva.feature.transfer.TransferApi
 import com.devjg.multiva.feature.transfer.TransferScreen
 import com.devjg.multiva.feature.wallet.WalletApi
@@ -15,14 +16,17 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.Uuid
 
 private const val BASE_URL = "http://localhost:8080"
+
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 @Composable
 fun App() {
     val walletApi = remember { WalletApi(BASE_URL) }
     val transferApi = remember { TransferApi(BASE_URL) }
     var balances by remember { mutableStateOf(emptyList<Money>()) }
+    var movements by remember { mutableStateOf(emptyList<Receipt>()) }
     var transferring by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<TransferRequest?>(null) }
+    var lastReceipt by remember { mutableStateOf<Receipt?>(null) }
     var failed by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
@@ -30,10 +34,11 @@ fun App() {
     LaunchedEffect(reload) {
         try {
             balances = walletApi.balances()
+            movements = walletApi.history()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notice = "No se pudieron cargar los saldos"
+            notice = "No se pudieron cargar los datos"
         }
     }
 
@@ -41,9 +46,7 @@ fun App() {
         val request = pending ?: return@LaunchedEffect
         if (failed) return@LaunchedEffect
         try {
-            val receipt = transferApi.transfer(request)
-            notice = "Enviado ${request.amount.format()} a ${request.toAccountId}\n" +
-                    "Comprobante: ${receipt.id}"
+            lastReceipt = transferApi.transfer(request)
             reload++
             pending = null
         } catch (e: CancellationException) {
@@ -57,7 +60,10 @@ fun App() {
     }
 
     MaterialTheme {
-        if (transferring) {
+        val receipt = lastReceipt
+        if (receipt != null) {
+            ReceiptScreen(receipt, onDone = { lastReceipt = null })
+        } else if (transferring) {
             TransferScreen(
                 onConfirm = { account, money ->
                     notice = ""
@@ -74,8 +80,13 @@ fun App() {
         } else {
             Column(Modifier.safeDrawingPadding()) {
                 if (notice.isNotEmpty()) Text(notice, Modifier.padding(16.dp))
-                TextButton(onClick = { reload++ }) { Text("Actualizar saldos") }
-                WalletScreen(balances, onTransfer = { transferring = true })
+                TextButton(onClick = { notice = ""; reload++ }) { Text("Actualizar saldos") }
+                WalletScreen(
+                    balances = balances,
+                    movements = movements,
+                    onTransfer = { transferring = true },
+                    onReceipt = { lastReceipt = it }
+                )
             }
         }
     }
