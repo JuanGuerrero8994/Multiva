@@ -23,6 +23,7 @@ fun App() {
     val walletApi = remember { WalletApi(BASE_URL) }
     val transferApi = remember { TransferApi(BASE_URL) }
     var balances by remember { mutableStateOf(emptyList<Money>()) }
+    var movements by remember { mutableStateOf(emptyList<Receipt>()) }
     var transferring by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<TransferRequest?>(null) }
     var lastReceipt by remember { mutableStateOf<Receipt?>(null) }
@@ -33,10 +34,11 @@ fun App() {
     LaunchedEffect(reload) {
         try {
             balances = walletApi.balances()
+            movements = walletApi.history()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notice = "No se pudieron cargar los saldos"
+            notice = "No se pudieron cargar los datos"
         }
     }
 
@@ -78,8 +80,13 @@ fun App() {
         } else {
             Column(Modifier.safeDrawingPadding()) {
                 if (notice.isNotEmpty()) Text(notice, Modifier.padding(16.dp))
-                TextButton(onClick = { reload++ }) { Text("Actualizar saldos") }
-                WalletScreen(balances, onTransfer = { transferring = true })
+                TextButton(onClick = { notice = ""; reload++ }) { Text("Actualizar saldos") }
+                WalletScreen(
+                    balances = balances,
+                    movements = movements,
+                    onTransfer = { transferring = true },
+                    onReceipt = { lastReceipt = it }
+                )
             }
         }
     }
