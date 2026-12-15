@@ -31,11 +31,15 @@ include(":app:androidApp")
 include(":app:shared")
 include(":core")
 include(":server")
-include(":app:base:designsystem", ":app:base:network", ":app:base:database")
-include(
-    ":app:feature:auth",
-    ":app:feature:wallet",
-    ":app:feature:transfer",
-    ":app:feature:qr",
-    ":app:feature:receipt",
-)
+include(":app:androidApp")
+include(":app:shared")
+include(":app:base:designsystem")
+include(":app:base:network")
+include(":app:feature:wallet")
+include(":app:feature:transfer")
+include(":app:feature:receipt")
+
+// descomentar cuando cada uno tenga su carpeta y su build.gradle.kts
+// include(":app:base:database")
+// include(":app:feature:auth")
+// include(":app:feature:qr")
