@@ -9,6 +9,7 @@ class TransferServiceTest {
 
     private val ana = "user-ana"
     private val beto = "user-beto"
+    private val carla = "user-carla" // sin cuenta abierta
 
     private fun newService(): TransferService {
         val file = File.createTempFile("multiva-test", ".db")
@@ -23,38 +24,57 @@ class TransferServiceTest {
         key: String = "k1",
         minor: Long = 10_000,
         currency: Currency = Currency.ARS,
-        to: String = "juan"
+        to: String = "MVBETO"
     ) = TransferRequest(key, to, Money(minor, currency))
 
     private fun TransferService.arsOf(owner: String) =
-        balances(owner).first { it.currency == Currency.ARS }.minor
+        balances(owner).firstOrNull { it.currency == Currency.ARS }?.minor ?: 0L
 
     @Test
-    fun sameKeyTwiceChargesOnce() {
+    fun transferMovesMoneyFromSenderToRecipient() {
         val service = newService()
-        val first = assertIs<TransferResult.Success>(service.transfer(ana, request()))
-        val second = assertIs<TransferResult.Success>(service.transfer(ana, request()))
+        assertIs<TransferResult.Success>(service.transfer(ana, beto, request()))
+
+        assertEquals(100_000_000L - 10_000L, service.arsOf(ana))
+        assertEquals(100_000_000L + 10_000L, service.arsOf(beto))
+    }
+
+    @Test
+    fun recipientWithoutBalanceInThatCurrencyGetsOne() {
+        val service = newService()
+        assertIs<TransferResult.Success>(service.transfer(ana, carla, request()))
+
+        assertEquals(10_000L, service.arsOf(carla))
+    }
+
+    @Test
+    fun sameKeyTwiceMovesMoneyOnce() {
+        val service = newService()
+        val first = assertIs<TransferResult.Success>(service.transfer(ana, beto, request()))
+        val second = assertIs<TransferResult.Success>(service.transfer(ana, beto, request()))
 
         assertEquals(first.receipt.id, second.receipt.id)
         assertEquals(100_000_000L - 10_000L, service.arsOf(ana))
+        assertEquals(100_000_000L + 10_000L, service.arsOf(beto))
         assertEquals(1, service.history(ana).size)
     }
 
     @Test
-    fun insufficientFundsLeavesBalanceUntouched() {
+    fun insufficientFundsChangesNothing() {
         val service = newService()
-        val result = service.transfer(ana, request(minor = 200_000_000))
+        val result = service.transfer(ana, beto, request(minor = 200_000_000))
 
         assertEquals(TransferResult.InsufficientFunds, result)
         assertEquals(100_000_000L, service.arsOf(ana))
+        assertEquals(100_000_000L, service.arsOf(beto))
         assertEquals(0, service.history(ana).size)
     }
 
     @Test
     fun sameKeyWithDifferentDataIsRejected() {
         val service = newService()
-        service.transfer(ana, request(minor = 10_000))
-        val result = service.transfer(ana, request(minor = 20_000))
+        service.transfer(ana, beto, request(minor = 10_000))
+        val result = service.transfer(ana, beto, request(minor = 20_000))
 
         assertEquals(TransferResult.KeyReused, result)
         assertEquals(100_000_000L - 10_000L, service.arsOf(ana))
@@ -64,36 +84,36 @@ class TransferServiceTest {
     fun invalidRequestsAreRejected() {
         val service = newService()
 
-        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, request(minor = 0)))
-        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, request(minor = -5)))
-        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, request(to = " ")))
-        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, request(key = "")))
+        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, beto, request(minor = 0)))
+        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, beto, request(minor = -5)))
+        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, beto, request(to = " ")))
+        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, beto, request(key = "")))
+        assertEquals(
+            TransferResult.InvalidRequest,
+            service.transfer(ana, beto, request(minor = 10_000_000_001L))
+        )
+    }
+
+    @Test
+    fun cannotTransferToYourself() {
+        val service = newService()
+
+        assertEquals(TransferResult.InvalidRequest, service.transfer(ana, ana, request()))
+        assertEquals(100_000_000L, service.arsOf(ana))
     }
 
     @Test
     fun currencyWithoutBalanceIsInsufficient() {
         val service = newService()
-        val result = service.transfer(ana, request(currency = Currency.EUR))
+        val result = service.transfer(ana, beto, request(currency = Currency.EUR))
 
         assertEquals(TransferResult.InsufficientFunds, result)
     }
 
     @Test
-    fun usersDoNotSeeEachOthersMoney() {
-        val service = newService()
-        service.transfer(ana, request())
-
-        assertEquals(100_000_000L, service.arsOf(beto))
-        assertEquals(0, service.history(beto).size)
-    }
-
-    @Test
     fun sameKeyFromDifferentUsersIsIndependent() {
         val service = newService()
-        assertIs<TransferResult.Success>(service.transfer(ana, request(key = "shared")))
-        assertIs<TransferResult.Success>(service.transfer(beto, request(key = "shared")))
-
-        assertEquals(100_000_000L - 10_000L, service.arsOf(ana))
-        assertEquals(100_000_000L - 10_000L, service.arsOf(beto))
+        assertIs<TransferResult.Success>(service.transfer(ana, beto, request(key = "shared")))
+        assertIs<TransferResult.Success>(service.transfer(beto, ana, request(key = "shared")))
     }
 }
