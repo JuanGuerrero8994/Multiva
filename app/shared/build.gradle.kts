@@ -50,6 +50,9 @@ kotlin {
             implementation(project(":app:feature:wallet"))
             implementation(project(":app:feature:transfer"))
             implementation(project(":app:feature:receipt"))
+            implementation(project(":app:feature:auth"))
+            implementation(project(":app:base:network"))
+
             implementation(libs.ktor.clientCore)
 
             implementation(libs.compose.runtime)
