@@ -3,6 +3,7 @@ package com.devjg.multiva
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.authenticate
@@ -46,7 +47,10 @@ fun Application.module() {
         post("/auth/register") {
             val credentials = call.receive<Credentials>()
             when (val result = auth.register(credentials.email, credentials.password)) {
-                is AuthResult.Success -> call.respond(HttpStatusCode.Created, AuthToken(jwt.token(result.userId)))
+                is AuthResult.Success -> {
+                    service.openAccount(result.userId)
+                    call.respond(HttpStatusCode.Created, AuthToken(jwt.token(result.userId)))
+                }
                 AuthResult.InvalidInput -> call.respond(HttpStatusCode.BadRequest, "Email o contraseña inválidos")
                 AuthResult.EmailTaken -> call.respond(HttpStatusCode.Conflict, "Ese email ya está registrado")
                 AuthResult.BadCredentials -> call.respond(HttpStatusCode.BadRequest, "Datos inválidos")
@@ -62,24 +66,23 @@ fun Application.module() {
         }
 
         authenticate("auth") {
-            get("/me") {
-                call.respondText(call.principal<JWTPrincipal>()!!.payload.subject)
-            }
-        }
-
-        // Todavía sin proteger: lo hacemos en el paso 2
-        get("/wallets") { call.respond(service.balances()) }
-        get("/transfers") { call.respond(service.history()) }
-        post("/transfers") {
-            when (val result = service.transfer(call.receive<TransferRequest>())) {
-                is TransferResult.Success -> call.respond(result.receipt)
-                TransferResult.InvalidRequest ->
-                    call.respond(HttpStatusCode.BadRequest, "Datos inválidos")
-                TransferResult.InsufficientFunds ->
-                    call.respond(HttpStatusCode.UnprocessableEntity, "Saldo insuficiente")
-                TransferResult.KeyReused ->
-                    call.respond(HttpStatusCode.Conflict, "La key ya se usó con otros datos")
+            get("/me") { call.respondText(call.userId()) }
+            get("/wallets") { call.respond(service.balances(call.userId())) }
+            get("/transfers") { call.respond(service.history(call.userId())) }
+            post("/transfers") {
+                val request = call.receive<TransferRequest>()
+                when (val result = service.transfer(call.userId(), request)) {
+                    is TransferResult.Success -> call.respond(result.receipt)
+                    TransferResult.InvalidRequest ->
+                        call.respond(HttpStatusCode.BadRequest, "Datos inválidos")
+                    TransferResult.InsufficientFunds ->
+                        call.respond(HttpStatusCode.UnprocessableEntity, "Saldo insuficiente")
+                    TransferResult.KeyReused ->
+                        call.respond(HttpStatusCode.Conflict, "La key ya se usó con otros datos")
+                }
             }
         }
     }
 }
+
+private fun ApplicationCall.userId(): String = principal<JWTPrincipal>()!!.payload.subject
