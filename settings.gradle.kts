@@ -39,7 +39,7 @@ include(":app:feature:wallet")
 include(":app:feature:transfer")
 include(":app:feature:receipt")
 
+ include(":app:feature:auth")
 // descomentar cuando cada uno tenga su carpeta y su build.gradle.kts
 // include(":app:base:database")
-// include(":app:feature:auth")
 // include(":app:feature:qr")

@@ -14,6 +14,9 @@ dependencies {
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)
     implementation(libs.sqlite.jdbc)
+    implementation(libs.ktor.serverAuth)
+    implementation(libs.ktor.serverAuthJwt)
+    implementation(libs.bcrypt)
 
     implementation(libs.logback)
     implementation(libs.ktor.serverCore)

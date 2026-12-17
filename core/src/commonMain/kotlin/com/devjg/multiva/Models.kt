@@ -28,3 +28,9 @@ data class Receipt(
     val request: TransferRequest,
     val createdAtEpochMs: Long
 )
+
+@Serializable
+data class Credentials(val email: String, val password: String)
+
+@Serializable
+data class AuthToken(val token: String)

@@ -3,7 +3,13 @@ package com.devjg.multiva
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.jwt.jwt
+import io.ktor.server.auth.principal
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
@@ -22,21 +28,61 @@ fun main() {
 fun Application.module() {
     install(ContentNegotiation) { json() }
     val service = TransferService()
+    val auth = AuthService()
+    val jwt = JwtConfig()
+
+    install(Authentication) {
+        jwt("auth") {
+            realm = "multiva"
+            verifier(jwt.verifier)
+            validate { credential ->
+                if (credential.payload.subject != null) JWTPrincipal(credential.payload) else null
+            }
+        }
+    }
 
     routing {
         get("/") { call.respondText(sayHello("Ktor")) }
-        get("/wallets") { call.respond(service.balances()) }
-        get("/transfers") { call.respond(service.history()) }
-        post("/transfers") {
-            when (val result = service.transfer(call.receive<TransferRequest>())) {
-                is TransferResult.Success -> call.respond(result.receipt)
-                TransferResult.InvalidRequest ->
-                    call.respond(HttpStatusCode.BadRequest, "Datos inválidos")
-                TransferResult.InsufficientFunds ->
-                    call.respond(HttpStatusCode.UnprocessableEntity, "Saldo insuficiente")
-                TransferResult.KeyReused ->
-                    call.respond(HttpStatusCode.Conflict, "La key ya se usó con otros datos")
+
+        post("/auth/register") {
+            val credentials = call.receive<Credentials>()
+            when (val result = auth.register(credentials.email, credentials.password)) {
+                is AuthResult.Success -> {
+                    service.openAccount(result.userId)
+                    call.respond(HttpStatusCode.Created, AuthToken(jwt.token(result.userId)))
+                }
+                AuthResult.InvalidInput -> call.respond(HttpStatusCode.BadRequest, "Email o contraseña inválidos")
+                AuthResult.EmailTaken -> call.respond(HttpStatusCode.Conflict, "Ese email ya está registrado")
+                AuthResult.BadCredentials -> call.respond(HttpStatusCode.BadRequest, "Datos inválidos")
+            }
+        }
+
+        post("/auth/login") {
+            val credentials = call.receive<Credentials>()
+            when (val result = auth.login(credentials.email, credentials.password)) {
+                is AuthResult.Success -> call.respond(AuthToken(jwt.token(result.userId)))
+                else -> call.respond(HttpStatusCode.Unauthorized, "Credenciales inválidas")
+            }
+        }
+
+        authenticate("auth") {
+            get("/me") { call.respondText(call.userId()) }
+            get("/wallets") { call.respond(service.balances(call.userId())) }
+            get("/transfers") { call.respond(service.history(call.userId())) }
+            post("/transfers") {
+                val request = call.receive<TransferRequest>()
+                when (val result = service.transfer(call.userId(), request)) {
+                    is TransferResult.Success -> call.respond(result.receipt)
+                    TransferResult.InvalidRequest ->
+                        call.respond(HttpStatusCode.BadRequest, "Datos inválidos")
+                    TransferResult.InsufficientFunds ->
+                        call.respond(HttpStatusCode.UnprocessableEntity, "Saldo insuficiente")
+                    TransferResult.KeyReused ->
+                        call.respond(HttpStatusCode.Conflict, "La key ya se usó con otros datos")
+                }
             }
         }
     }
 }
+
+private fun ApplicationCall.userId(): String = principal<JWTPrincipal>()!!.payload.subject
