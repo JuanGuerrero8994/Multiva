@@ -6,6 +6,7 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
@@ -66,11 +67,18 @@ class TransferService(url: String = "jdbc:sqlite:multiva.db") {
             .map { Money(it[Balances.minor], it[Balances.currency]) }
     }
 
-    fun history(owner: String): List<Receipt> = transaction(db) {
+    fun history(owner: String): List<HistoryEntry> = transaction(db) {
         Transfers.selectAll()
-            .where { Transfers.userId eq owner }
+            .where { (Transfers.userId eq owner) or (Transfers.recipientId eq owner) }
             .orderBy(Transfers.createdAt, SortOrder.DESC)
-            .map { it.toReceipt() }
+            .map { row ->
+                val sent = row[Transfers.userId] == owner
+                HistoryEntry(
+                    receipt = row.toReceipt(),
+                    direction = if (sent) Direction.SENT else Direction.RECEIVED,
+                    otherUserId = if (sent) row[Transfers.recipientId] else row[Transfers.userId]
+                )
+            }
     }
 
     /** Debita a [owner] y acredita a [recipientId] en una sola transacción. */
@@ -140,3 +148,5 @@ class TransferService(url: String = "jdbc:sqlite:multiva.db") {
         createdAtEpochMs = this[Transfers.createdAt]
     )
 }
+
+data class HistoryEntry(val receipt: Receipt, val direction: Direction, val otherUserId: String)

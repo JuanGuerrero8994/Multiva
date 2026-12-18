@@ -68,7 +68,13 @@ fun Application.module() {
         authenticate("auth") {
             get("/me") { call.respondText(call.userId()) }
             get("/wallets") { call.respond(service.balances(call.userId())) }
-            get("/transfers") { call.respond(service.history(call.userId())) }
+            get("/transfers") {
+                call.respond(
+                    service.history(call.userId()).map {
+                        Movement(it.receipt, it.direction, auth.accountCodeOf(it.otherUserId) ?: "?")
+                    }
+                )
+            }
             get("/account") { call.respondText(auth.accountCodeOf(call.userId()) ?: "") }
             post("/transfers") {
                 val raw = call.receive<TransferRequest>()

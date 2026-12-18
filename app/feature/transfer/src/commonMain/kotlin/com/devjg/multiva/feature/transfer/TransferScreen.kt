@@ -23,7 +23,11 @@ fun TransferScreen(onConfirm: (String, Money) -> Unit, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Transferir", style = MaterialTheme.typography.headlineMedium)
-        OutlinedTextField(account, { account = it }, label = { Text("Cuenta destino") })
+        OutlinedTextField(
+            value = account,
+            onValueChange = { account = it },
+            label = { Text("Código de cuenta del destinatario") }
+        )
         OutlinedTextField(
             amount, { amount = it },
             label = { Text("Monto") },

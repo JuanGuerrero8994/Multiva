@@ -116,4 +116,15 @@ class TransferServiceTest {
         assertIs<TransferResult.Success>(service.transfer(ana, beto, request(key = "shared")))
         assertIs<TransferResult.Success>(service.transfer(beto, ana, request(key = "shared")))
     }
+
+    @Test
+    fun recipientSeesTheIncomingTransfer() {
+        val service = newService()
+        service.transfer(ana, beto, request())
+
+        val entry = service.history(beto).single()
+        assertEquals(Direction.RECEIVED, entry.direction)
+        assertEquals(ana, entry.otherUserId)
+        assertEquals(Direction.SENT, service.history(ana).single().direction)
+    }
 }
