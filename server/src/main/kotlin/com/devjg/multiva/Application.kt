@@ -68,10 +68,23 @@ fun Application.module() {
         authenticate("auth") {
             get("/me") { call.respondText(call.userId()) }
             get("/wallets") { call.respond(service.balances(call.userId())) }
-            get("/transfers") { call.respond(service.history(call.userId())) }
+            get("/transfers") {
+                call.respond(
+                    service.history(call.userId()).map {
+                        Movement(it.receipt, it.direction, auth.accountCodeOf(it.otherUserId) ?: "?")
+                    }
+                )
+            }
+            get("/account") { call.respondText(auth.accountCodeOf(call.userId()) ?: "") }
             post("/transfers") {
-                val request = call.receive<TransferRequest>()
-                when (val result = service.transfer(call.userId(), request)) {
+                val raw = call.receive<TransferRequest>()
+                val request = raw.copy(toAccountId = raw.toAccountId.trim().uppercase())
+                val recipient = auth.userIdOfCode(request.toAccountId)
+                if (recipient == null) {
+                    call.respond(HttpStatusCode.NotFound, "Destinatario inexistente")
+                    return@post
+                }
+                when (val result = service.transfer(call.userId(), recipient, request)) {
                     is TransferResult.Success -> call.respond(result.receipt)
                     TransferResult.InvalidRequest ->
                         call.respond(HttpStatusCode.BadRequest, "Datos inválidos")

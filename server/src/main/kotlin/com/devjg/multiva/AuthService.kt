@@ -23,12 +23,14 @@ private object Users : Table("users") {
     val id = varchar("id", 36)
     val email = varchar("email", 254).uniqueIndex()
     val passwordHash = varchar("password_hash", 100)
+    val accountCode = varchar("account_code", 12).uniqueIndex()
     override val primaryKey = PrimaryKey(id)
 }
 
 class AuthService(url: String = "jdbc:sqlite:multiva.db") {
     private val db = Database.connect(url, driver = "org.sqlite.JDBC")
     private val dummyHash = BCrypt.withDefaults().hashToString(12, "not-a-real-password".toCharArray())
+    private val random = SecureRandom()
 
     init {
         transaction(db) { SchemaUtils.create(Users) }
@@ -43,11 +45,16 @@ class AuthService(url: String = "jdbc:sqlite:multiva.db") {
             if (Users.selectAll().where { Users.email eq email }.any()) {
                 return@transaction AuthResult.EmailTaken
             }
+            var code = newAccountCode()
+            while (Users.selectAll().where { Users.accountCode eq code }.any()) {
+                code = newAccountCode()
+            }
             val id = UUID.randomUUID().toString()
             Users.insert {
                 it[Users.id] = id
                 it[Users.email] = email
                 it[passwordHash] = BCrypt.withDefaults().hashToString(12, password.toCharArray())
+                it[accountCode] = code
             }
             AuthResult.Success(id)
         }
@@ -61,6 +68,20 @@ class AuthService(url: String = "jdbc:sqlite:multiva.db") {
         val hash = user?.get(Users.passwordHash) ?: dummyHash
         val ok = BCrypt.verifyer().verify(password.toCharArray(), hash).verified
         return if (user != null && ok) AuthResult.Success(user[Users.id]) else AuthResult.BadCredentials
+    }
+
+    fun accountCodeOf(userId: String): String? = transaction(db) {
+        Users.selectAll().where { Users.id eq userId }.singleOrNull()?.get(Users.accountCode)
+    }
+
+    fun userIdOfCode(code: String): String? = transaction(db) {
+        Users.selectAll().where { Users.accountCode eq code }.singleOrNull()?.get(Users.id)
+    }
+
+    /** Sin 0, O, 1, I ni L, para que nadie confunda letras con números al dictar un código. */
+    private fun newAccountCode(): String {
+        val alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+        return "MV" + (1..8).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
     }
 
     private fun isValidEmail(email: String) =

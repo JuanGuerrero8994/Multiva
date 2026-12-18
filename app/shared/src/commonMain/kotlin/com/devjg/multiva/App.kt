@@ -37,7 +37,9 @@ fun App() {
     var authError by remember { mutableStateOf<String?>(null) }
 
     var balances by remember { mutableStateOf(emptyList<Money>()) }
-    var movements by remember { mutableStateOf(emptyList<Receipt>()) }
+    var movements by remember { mutableStateOf(emptyList<Movement>()) }
+    var accountCode by remember { mutableStateOf("") }
+
     var transferring by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<TransferRequest?>(null) }
     var lastReceipt by remember { mutableStateOf<Receipt?>(null) }
@@ -50,6 +52,7 @@ fun App() {
         loggedIn = false
         balances = emptyList()
         movements = emptyList()
+        accountCode = ""
         transferring = false
         pending = null
         lastReceipt = null
@@ -61,29 +64,44 @@ fun App() {
         scope.launch {
             authLoading = true
             authError = null
-            val outcome = if (register) authApi.register(email, password) else authApi.login(email, password)
+
+            val outcome = if (register) {
+                authApi.register(email, password)
+            } else {
+                authApi.login(email, password)
+            }
+
             when (outcome) {
                 is AuthOutcome.Success -> {
                     session.token = outcome.token
                     loggedIn = true
                     reload++
                 }
-                is AuthOutcome.Failure -> authError = outcome.message
+                is AuthOutcome.Failure -> {
+                    authError = outcome.message
+                }
             }
+
             authLoading = false
         }
     }
 
     LaunchedEffect(reload, loggedIn) {
         if (!loggedIn) return@LaunchedEffect
+
         try {
             balances = walletApi.balances()
             movements = walletApi.history()
+            accountCode = walletApi.account()
+
         } catch (e: CancellationException) {
             throw e
         } catch (e: ClientRequestException) {
-            if (e.response.status == HttpStatusCode.Unauthorized) logout()
-            else notice = "No se pudieron cargar los datos"
+            if (e.response.status == HttpStatusCode.Unauthorized) {
+                logout()
+            } else {
+                notice = "No se pudieron cargar los datos"
+            }
         } catch (e: Exception) {
             notice = "No se pudieron cargar los datos"
             println("Error al cargar datos: ${e.message}")
@@ -93,10 +111,12 @@ fun App() {
     LaunchedEffect(pending, failed) {
         val request = pending ?: return@LaunchedEffect
         if (failed) return@LaunchedEffect
+
         try {
             lastReceipt = transferApi.transfer(request)
             reload++
             pending = null
+
         } catch (e: CancellationException) {
             throw e
         } catch (e: ClientRequestException) {
@@ -113,37 +133,83 @@ fun App() {
 
     MaterialTheme {
         val receipt = lastReceipt
+
         if (!loggedIn) {
             LoginScreen(
                 loading = authLoading,
                 error = authError,
-                onLogin = { email, password -> authenticate(email, password, register = false) },
-                onRegister = { email, password -> authenticate(email, password, register = true) }
+                onLogin = { email, password ->
+                    authenticate(email, password, register = false)
+                },
+                onRegister = { email, password ->
+                    authenticate(email, password, register = true)
+                }
             )
+
         } else if (receipt != null) {
-            ReceiptScreen(receipt, onDone = { lastReceipt = null })
+            ReceiptScreen(
+                receipt,
+                onDone = { lastReceipt = null }
+            )
+
         } else if (transferring) {
             TransferScreen(
                 onConfirm = { account, money ->
                     notice = ""
-                    pending = TransferRequest(Uuid.random().toString(), account, money)
+                    pending = TransferRequest(
+                        Uuid.random().toString(),
+                        account,
+                        money
+                    )
                     transferring = false
                 },
                 onBack = { transferring = false }
             )
+
         } else if (pending != null) {
-            Column(Modifier.safeDrawingPadding().padding(16.dp)) {
-                Text(if (failed) "No pudimos confirmar el envío" else "Enviando...")
-                if (failed) Button(onClick = { failed = false }) { Text("Reintentar") }
+            Column(
+                Modifier
+                    .safeDrawingPadding()
+                    .padding(16.dp)
+            ) {
+                Text(
+                    if (failed) "No pudimos confirmar el envío"
+                    else "Enviando..."
+                )
+
+                if (failed) {
+                    Button(onClick = { failed = false }) {
+                        Text("Reintentar")
+                    }
+                }
             }
+
         } else {
             Column(Modifier.safeDrawingPadding()) {
-                if (notice.isNotEmpty()) Text(notice, Modifier.padding(16.dp))
-                Row {
-                    TextButton(onClick = { notice = ""; reload++ }) { Text("Actualizar saldos") }
-                    TextButton(onClick = { logout() }) { Text("Salir") }
+                if (notice.isNotEmpty()) {
+                    Text(
+                        notice,
+                        Modifier.padding(16.dp)
+                    )
                 }
+
+                Row {
+                    TextButton(
+                        onClick = {
+                            notice = ""
+                            reload++
+                        }
+                    ) {
+                        Text("Actualizar saldos")
+                    }
+
+                    TextButton(onClick = { logout() }) {
+                        Text("Salir")
+                    }
+                }
+
                 WalletScreen(
+                    accountCode = accountCode,
                     balances = balances,
                     movements = movements,
                     onTransfer = { transferring = true },

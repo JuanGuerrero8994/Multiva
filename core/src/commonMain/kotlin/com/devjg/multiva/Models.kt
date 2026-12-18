@@ -2,6 +2,13 @@ package com.devjg.multiva
 
 import kotlinx.serialization.Serializable
 
+
+@Serializable
+enum class Direction { SENT, RECEIVED }
+
+@Serializable
+data class Movement(val receipt: Receipt, val direction: Direction, val counterpart: String)
+
 @Serializable
 enum class Currency { ARS, USD, EUR, BRL }
 
